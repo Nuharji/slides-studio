@@ -5,8 +5,9 @@
      color    (token|hex, theme) → "#rrggbb"
      heights  {elementId: measured height in px} for auto-height elements (text, tables)
      images   {elementId: {ext: 'png'|'jpeg', bytes: Uint8Array, w, h}} decoded pictures
+     formulas {elementId: [{x, y, w, h, rot, bytes}]} text boxes made only of LaTeX formulas, as PNG pictures (latex.js)
    Text, shapes, pictures, tables, backgrounds and rotation/opacity are carried over; transitions and speaker
-   notes are not. */
+   notes are not. Formulas inside other text stay text, with their LaTeX source. */
 (() => {
 'use strict';
 const EMU = 6350;                 // 1 slide px = 6350 EMU (1920 px = 13.333 in)
@@ -63,7 +64,7 @@ function runs(text, o) {                 // one a:p per line
   }).join('');
 }
 
-function build({doc, theme, color, heights = {}, images = {}}) {
+function build({doc, theme, color, heights = {}, images = {}, formulas = {}}) {
   const enc = new TextEncoder(), files = [], add = (name, text) => files.push({name, data: typeof text === 'string' ? enc.encode(text) : text});
   const col = c => color(c, theme), font = f => family(f && f.startsWith('t:') ? theme[f.slice(2)] : (f || theme.body));
   const slides = doc.slides, W = 12192000, H = 6858000;
@@ -73,10 +74,22 @@ function build({doc, theme, color, heights = {}, images = {}}) {
   slides.forEach((s, si) => {
     let id = 2, body = '';
     const rels = ['<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>'];
+    // A picture: the bytes go into ppt/media, the slide points at them.
+    const pic = (name, bytes, ext, box, alpha, crop = '') => {
+      mediaN++;
+      const file = `image${mediaN}.${ext}`, rid = 'rId' + (rels.length + 1);
+      add('ppt/media/' + file, bytes);
+      rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${file}"/>`);
+      return `<p:pic><p:nvPicPr><p:cNvPr id="${id++}" name="${name}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>` +
+        `<p:blipFill><a:blip r:embed="${rid}">${alpha < 1 ? `<a:alphaModFix amt="${Math.round(alpha * 100000)}"/>` : ''}</a:blip>${crop}<a:stretch><a:fillRect/></a:stretch></p:blipFill>` +
+        `<p:spPr>${xfrm(box, box.h)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
+    };
     for (const e of s.els) {
       if (e.ph) continue;                                        // untouched placeholders stay out of the file
       const alpha = e.op ?? 1, name = esc(e.type + ' ' + id);
-      if (e.type === 'text') {
+      if (e.type === 'text' && formulas[e.id]) {
+        for (const f of formulas[e.id]) body += pic(esc('formula ' + id), f.bytes, 'png', f, alpha);
+      } else if (e.type === 'text') {
         const h = heights[e.id] || e.size * 1.25;
         body += `<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="${name}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(e, h)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>` +
           `<p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" rtlCol="0" anchor="t"><a:noAutofit/></a:bodyPr><a:lstStyle/>` +
@@ -90,10 +103,7 @@ function build({doc, theme, color, heights = {}, images = {}}) {
         body += `<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="${name}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm(e, e.h)}<a:prstGeom prst="${prst}">${adj}</a:prstGeom>` +
           `${e.shape === 'line' ? '<a:noFill/>' : fill}${ln}</p:spPr><p:txBody><a:bodyPr rtlCol="0" anchor="ctr"/><a:lstStyle/><a:p><a:endParaRPr lang="de-DE"/></a:p></p:txBody></p:sp>`;
       } else if (e.type === 'image' && images[e.id]) {
-        const im = images[e.id]; mediaN++;
-        const file = `image${mediaN}.${im.ext}`, rid = 'rId' + (rels.length + 1);
-        add('ppt/media/' + file, im.bytes);
-        rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${file}"/>`);
+        const im = images[e.id];
         // contain = letterbox inside the box, cover = crop, stretch = fill
         let box = {x: e.x, y: e.y, w: e.w, h: e.h}, crop = '';
         if (e.fit !== 'stretch' && im.w && im.h) {
@@ -105,9 +115,7 @@ function build({doc, theme, color, heights = {}, images = {}}) {
             const w = im.w * k, h = im.h * k; box = {x: e.x + (e.w - w) / 2, y: e.y + (e.h - h) / 2, w, h};
           }
         }
-        body += `<p:pic><p:nvPicPr><p:cNvPr id="${id++}" name="${name}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>` +
-          `<p:blipFill><a:blip r:embed="${rid}">${alpha < 1 ? `<a:alphaModFix amt="${Math.round(alpha * 100000)}"/>` : ''}</a:blip>${crop}<a:stretch><a:fillRect/></a:stretch></p:blipFill>` +
-          `<p:spPr>${xfrm(Object.assign({}, e, box), box.h)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
+        body += pic(name, im.bytes, im.ext, Object.assign({}, e, box), alpha, crop);
       } else if (e.type === 'table') {
         const rows = e.cells.length, cols = e.cells[0].length, colW = emu(e.w / cols), total = heights[e.id] || rows * e.size * 1.9, rowH = emu(total / rows);
         const accent = col(e.fill), text = col(e.color);

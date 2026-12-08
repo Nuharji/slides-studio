@@ -1,2 +1,4 @@
 # Dictionaries stay byte-for-byte as published (no line-ending conversion).
 src-tauri/dictionaries/** -text
+# Bundled third-party files stay byte-for-byte as published.
+ui/vendor/** -text

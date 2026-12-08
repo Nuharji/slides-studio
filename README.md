@@ -7,6 +7,8 @@ works offline, no account. The native shell is Rust ([Tauri 2](https://tauri.app
 
 ## Features (0.3.0)
 - Fixed 16:9 canvas; **text, shapes (8), images, tables**; drag, resize, rotate, snap guides, multi-select
+- **LaTeX formulas** in texts and table cells: `$…$` inline, `$$…$$` on a line of their own (`\$` = dollar sign);
+  Insert → Formula (Ctrl+Shift+M). Rendered offline with MathJax (bundled in `ui/vendor/mathjax`, Apache-2.0)
 - Tables: hover grid to insert, double-click a cell to type, Tab / Shift+Tab to move, rows/columns +/−, header row
 - **Layouts** (title, content, two columns, image + text, quote, section, big statement) and **7 themes**
 - Theme colors/fonts are tokens, so one click re-themes the whole deck
@@ -27,7 +29,7 @@ Slides Studio is also an MCP server, so Claude (Desktop or Code), ChatGPT and ot
 started with `--mcp`, the program opens no window and speaks MCP on stdin / stdout until the client closes it.
 
 - `deck_read` — Reads a presentation: for each slide its texts and speaker notes.
-- `deck_create` — Makes a new presentation from an outline: a title slide, then one slide per entry. Replaces an existing file only with overwrite.
+- `deck_create` — Makes a new presentation from an outline: a title slide, then one slide per entry. Texts may contain LaTeX math: $…$ inline, $$…$$ on a line of its own. Replaces an existing file only with overwrite.
 
 Only .slides files are written, an existing one only with `overwrite`. Files are given as full paths.
 

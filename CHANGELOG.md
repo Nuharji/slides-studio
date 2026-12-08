@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.0 — 2026-12-08
+- New: **LaTeX formulas**. In any text box or table cell, `$…$` sets a formula inside the line and `$$…$$` (or `\[…\]`) on a line of its own; `\$` is a plain dollar sign, and "5$ and 10$" stays text. Insert → Formula (Ctrl+Shift+M, Σ in the tool rail) adds a centered formula box. Double-click shows the LaTeX source to edit; the formula takes the text's color, size and alignment. Rendered offline with MathJax (bundled), also in present mode, the presenter view, PDF and the HTML slideshow.
+- PowerPoint export: a text box made only of formulas becomes a sharp picture in the same spot; formulas inside other text stay as their LaTeX source.
+
 ## 0.12.1 — 2026-11-30
 - Fixed: with many open tabs the right panel / dock no longer gets pushed out of the window (layouts with the panels beside the work area, e.g. Focus, Proton, Custom).
 

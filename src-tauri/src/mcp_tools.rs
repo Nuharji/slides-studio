@@ -10,7 +10,7 @@ fn tools() -> Vec<Value> {
     let path = json!({"type": "string", "description": "Full path of the .slides file"});
     vec![
         mcp::tool("deck_read", "Reads a presentation: for each slide its texts and speaker notes.", json!({"path": path}), &["path"]),
-        mcp::tool("deck_create", "Makes a new presentation from an outline: a title slide, then one slide per entry. Replaces an existing file only with overwrite.", json!({"path": path,
+        mcp::tool("deck_create", "Makes a new presentation from an outline: a title slide, then one slide per entry. Texts may contain LaTeX math: $…$ inline, $$…$$ on a line of its own. Replaces an existing file only with overwrite.", json!({"path": path,
             "title": {"type": "string"}, "subtitle": {"type": "string"},
             "slides": {"type": "array", "items": {"type": "object", "properties": {"heading": {"type": "string"}, "bullets": {"type": "array", "items": {"type": "string"}}, "notes": {"type": "string"}}, "required": ["heading"]}},
             "overwrite": {"type": "boolean"}}), &["path", "title"]),

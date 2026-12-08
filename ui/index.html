@@ -451,7 +451,10 @@ body{grid-template-columns:minmax(0,1fr)}
 .el{position:absolute;transform-origin:50% 50%}
 .el.text{white-space:pre-wrap;overflow-wrap:break-word;line-height:1.2}
 .el.editing{outline:3px solid var(--accent);cursor:text;user-select:text;-webkit-user-select:text}
-.el svg{width:100%;height:100%;display:block;overflow:visible}
+.el.shape svg{width:100%;height:100%;display:block;overflow:visible}
+/* LaTeX (latex.js): inline formulas sit on the text line, displayed ones get a line of their own and follow the text alignment */
+mjx-container{direction:ltr}mjx-container svg{overflow:visible}mjx-container[display="true"]{display:block;margin:.15em 0}
+.tex-error{color:#d33;font-family:monospace}
 .el.image{background-repeat:no-repeat;background-position:center}
 .tbl{border-collapse:collapse;width:100%;table-layout:fixed}
 .tbl td,.tbl th{border:1px solid rgba(127,127,127,.45);padding:.35em .55em;text-align:left;vertical-align:middle;white-space:pre-wrap;overflow-wrap:break-word;line-height:1.25;font-weight:400}
@@ -598,6 +601,8 @@ body.presenter{display:flex;flex-direction:column}
 <div id="printroot"></div>
 <input type="file" id="fileImg" accept="image/*" hidden>
 <input type="file" id="fileIn" accept=".slides,.json,application/json" hidden>
+<script src="latex.js"></script>
+<script src="vendor/mathjax/tex-svg-full.js" async></script>
 <script src="native.js"></script>
 <script src="applogo.js"></script>
 <script src="autohide.js"></script>

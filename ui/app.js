@@ -252,7 +252,7 @@ function elNode(e, th, hideEmpty) {
   n.dataset.id = e.id;
   n.style.cssText = `left:${e.x}px;top:${e.y}px;width:${e.w}px;transform:rotate(${e.rot || 0}deg);opacity:${e.op ?? 1}`;
   if (e.type === 'text') {
-    n.textContent = e.text;
+    Latex.fill(n, e.text);
     Object.assign(n.style, {fontSize: e.size + 'px', color: color(e.color, th), fontFamily: fontOf(e.font, th), fontWeight: e.bold ? '700' : '400',
       fontStyle: e.italic ? 'italic' : 'normal', textDecoration: e.underline ? 'underline' : 'none', textAlign: e.align || 'left'});
   } else if (e.type === 'shape') {
@@ -263,7 +263,8 @@ function elNode(e, th, hideEmpty) {
     e.cells.forEach((row, r) => {
       const tr = el('tr');
       row.forEach((c, ci) => {
-        const head = e.hdr && r === 0, td = el(head ? 'th' : 'td', {textContent: c});
+        const head = e.hdr && r === 0, td = el(head ? 'th' : 'td');
+        Latex.fill(td, c);
         td.dataset.r = r; td.dataset.c = ci;
         if (head) { td.style.background = color(e.fill, th); td.style.color = '#fff'; } else if (r % 2 === 0) td.style.background = 'rgba(127,127,127,.08)';
         tr.append(td);
@@ -442,7 +443,7 @@ function startEdit(e, cell) {
   if (!node) return;
   node.classList.add('editing'); node.contentEditable = 'plaintext-only';
   if (node.contentEditable !== 'plaintext-only') node.contentEditable = 'true';
-  if (e.ph) node.textContent = '';
+  node.textContent = cell ? e.cells[cell[0]][cell[1]] : e.ph ? '' : e.text;   // the source, not the rendered formulas
   editing = {e, node, cell}; renderOverlay();
   node.focus();
   const r = document.createRange(); r.selectNodeContents(node); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
@@ -475,6 +476,11 @@ function addText(kind) {
     : kind === 'heading' ? {size: 72, bold: true, font: 't:head', w: 1200, x: 360, y: 400, text: t('ph.heading')}
     : {size: 44, w: 1000, x: 460, y: 440, text: t('ph.text')};
   const e = addEl(textEl(p)); setTimeout(() => startEdit(e), 30);
+}
+/* A LaTeX formula (latex.js): a centered text box with a displayed formula; editing shows its source. */
+function addFormula() {
+  const e = addEl(textEl({size: 72, w: 1000, x: 460, y: 420, align: 'center', text: '$$e^{i\\pi} + 1 = 0$$'}));
+  setTimeout(() => startEdit(e), 30);
 }
 function addShape(kind) {
   addEl(shapeEl(kind, kind === 'line' ? {w: 600, h: 24, fill: 't:text', sw: 10, x: 660, y: 528} : {x: 810, y: 390, w: 300, h: 300}));
@@ -639,7 +645,8 @@ function slideshowHtml() {
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:${SANS}}
 #s{position:absolute;left:0;top:0;width:${W}px;height:${H}px;transform-origin:0 0}
 .slide{position:absolute;inset:0;display:none;overflow:hidden}.slide.on{display:block}.el{position:absolute}.slide-bg{position:absolute;inset:0}
-.el.text{white-space:pre-wrap;overflow-wrap:break-word;line-height:1.2}.el svg{width:100%;height:100%;display:block;overflow:visible}
+.el.text{white-space:pre-wrap;overflow-wrap:break-word;line-height:1.2}.el.shape svg{width:100%;height:100%;display:block;overflow:visible}
+mjx-container{direction:ltr}mjx-container svg{overflow:visible}mjx-container[display="true"]{display:block;margin:.15em 0}
 .el.image{background-repeat:no-repeat;background-position:center}
 .tbl{border-collapse:collapse;width:100%;table-layout:fixed}.tbl td,.tbl th{border:1px solid rgba(127,127,127,.45);padding:.35em .55em;text-align:left;white-space:pre-wrap;line-height:1.25;font-weight:400}.tbl th{font-weight:700}
 @keyframes fade{from{opacity:0}to{opacity:1}}@keyframes slide{from{transform:translateX(120px);opacity:0}to{transform:none;opacity:1}}
@@ -692,7 +699,55 @@ async function imageBytes() {
   }
   return out;
 }
-async function buildPptx() { if (editing) finishEdit(); return PptxExport.build({doc, theme: design(), color, heights: measureHeights(), images: await imageBytes()}); }
+/* Text boxes made only of LaTeX formulas go to PowerPoint as pictures, each where it sits on the slide (turned with
+   the box). Text with formulas inside stays text there, with the LaTeX source. */
+async function formulaPictures() {
+  const out = {}; if (!Latex.ready) return out;
+  const box = el('div'); box.style.cssText = `position:fixed;left:-99999px;top:0;width:${W}px;height:${H}px;visibility:hidden`;
+  document.body.append(box);
+  const th = design();
+  try {
+    for (const s of doc.slides) {
+      const list = s.els.filter(e => e.type === 'text' && !e.ph && Latex.onlyMath(e.text));
+      if (!list.length) continue;
+      box.replaceChildren(slideNode(s, th));
+      for (const e of list) {
+        const n = box.querySelector(`.el[data-id="${e.id}"]`); if (!n) continue;
+        n.style.transform = 'none';
+        const er = n.getBoundingClientRect(), a = (e.rot || 0) * Math.PI / 180, cx = e.x + er.width / 2, cy = e.y + er.height / 2, pics = [];
+        for (const svg of n.querySelectorAll('mjx-container > svg')) {
+          const r = svg.getBoundingClientRect(); if (!r.width || !r.height) continue;
+          let x = e.x + r.left - er.left, y = e.y + r.top - er.top;
+          if (a) {          // the picture's center turns round the box's center
+            const dx = x + r.width / 2 - cx, dy = y + r.height / 2 - cy;
+            x = cx + dx * Math.cos(a) - dy * Math.sin(a) - r.width / 2; y = cy + dx * Math.sin(a) + dy * Math.cos(a) - r.height / 2;
+          }
+          const bytes = await svgPng(svg, r.width, r.height, color(e.color, th));
+          if (bytes) pics.push({x, y, w: r.width, h: r.height, rot: e.rot || 0, bytes});
+        }
+        if (pics.length) out[e.id] = pics;
+      }
+    }
+  } finally { box.remove(); }
+  return out;
+}
+/* A formula's SVG drawn as PNG at 3× its size on the slide, in the text color. */
+async function svgPng(svg, w, h, col) {
+  const k = 3, c = svg.cloneNode(true), cw = Math.ceil(w * k), ch = Math.ceil(h * k);
+  c.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); c.setAttribute('width', cw); c.setAttribute('height', ch);
+  c.setAttribute('style', `color:${col}`);
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(c)], {type: 'image/svg+xml'}));
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const cv = el('canvas', {width: cw, height: ch}); cv.getContext('2d').drawImage(img, 0, 0, cw, ch);
+    const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+    return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+  } catch (e) { return null; } finally { URL.revokeObjectURL(url); }
+}
+async function buildPptx() {
+  if (editing) finishEdit();
+  return PptxExport.build({doc, theme: design(), color, heights: measureHeights(), images: await imageBytes(), formulas: await formulaPictures()});
+}
 async function exportPptx() {
   try { await saveBytes(baseName() + '.pptx', 'PowerPoint', 'pptx', await buildPptx(), 'application/vnd.openxmlformats-officedocument.presentationml.presentation'); }
   catch (e) { toast(t('toast.saveFail', {e})); }
@@ -808,6 +863,7 @@ function runPresenter() {
     else if (ev.key.toLowerCase() === 'b') send('blank'); else if (ev.key === 'Escape') send('exit');
   });
   document.title = t('a.presenter') + ' — Slides Studio';
+  Latex.onReady = draw;
   draw(); chan.postMessage({type: 'hello'});
 }
 
@@ -832,7 +888,7 @@ const A = {
   undo, redo, cut: () => { copy(); del(); }, copy, paste, duplicate: dup, delete: del,
   selectAll: () => { if (editing) return; sel = slide().els.map(e => e.id); renderOverlay(); },
   front: () => order('front'), forward: () => order('forward'), backward: () => order('backward'), back: () => order('back'),
-  title: () => addText('title'), heading: () => addText('heading'), body: () => addText('body'),
+  title: () => addText('title'), heading: () => addText('heading'), body: () => addText('body'), formula: addFormula,
   bold: () => toggleText('bold'), italic: () => toggleText('italic'), underline: () => toggleText('underline'),
   txLeft: () => setTextProp('align', 'left'), txCenter: () => setTextProp('align', 'center'), txRight: () => setTextProp('align', 'right'),
   rect: () => addShape('rect'), round: () => addShape('round'), ellipse: () => addShape('ellipse'), triangle: () => addShape('triangle'),
@@ -857,6 +913,7 @@ const A = {
     h += `<h4>${esc(t('ed.editor'))}</h4><table>
       <tr><td>${esc(t('ed.nudge'))}</td><td>${k('← ↑ → ↓')}</td></tr><tr><td>${esc(t('ed.nudgeBig'))}</td><td>${k('Shift+← ↑ → ↓')}</td></tr>
       <tr><td>${esc(t('ed.editText'))}</td><td>${k('Enter')}</td></tr><tr><td>${esc(t('ed.cell'))}</td><td>${k('Tab', 'Shift+Tab')}</td></tr>
+      <tr><td>${esc(t('ed.latex'))}</td><td><kbd>$…$</kbd> / <kbd>$$…$$</kbd></td></tr>
       <tr><td>${esc(t('ed.deselect'))}</td><td>${k('Esc')}</td></tr><tr><td>${esc(t('ed.slides'))}</td><td>${k('PageUp', 'PageDown')}</td></tr>
       <tr><td>${esc(t('ed.zoom'))}</td><td><kbd>${esc(fmtKey('Ctrl'))}</kbd> + ${esc(t('ed.wheel'))}</td></tr></table>
       <h4>${esc(t('ed.present'))}</h4><table><tr><td>${esc(t('ed.presNav'))}</td><td>${k('→', '←')}</td></tr>
@@ -875,7 +932,7 @@ const MENUS = [
   ['edit', [['undo', 'Ctrl+Z', null, false, ['Ctrl+Shift+Z']], ['redo', 'Ctrl+Y'], '-', ['cut', 'Ctrl+X'], ['copy', 'Ctrl+C'], ['paste', 'Ctrl+V'],
     ['duplicate', 'Ctrl+D'], ['delete', 'Delete', null, true], ['selectAll', 'Ctrl+A'], '-',
     ['front', 'Ctrl+Shift+]'], ['forward', 'Ctrl+]'], ['backward', 'Ctrl+['], ['back', 'Ctrl+Shift+[']]],
-  ['insert', [['title', 'Ctrl+Shift+1'], ['heading', 'Ctrl+Shift+2'], ['body', 'Ctrl+Shift+3'], '-',
+  ['insert', [['title', 'Ctrl+Shift+1'], ['heading', 'Ctrl+Shift+2'], ['body', 'Ctrl+Shift+3'], ['formula', 'Ctrl+Shift+M'], '-',
     ['bold', 'Ctrl+B'], ['italic', 'Ctrl+I'], ['underline', 'Ctrl+U'], ['txLeft'], ['txCenter'], ['txRight'], '-',
     ...SHAPES.map(s => [s]), '-', ['image', 'Ctrl+Shift+G'], ['table', 'Ctrl+Shift+L']]],
   ['slide', [['newSlide', 'Ctrl+M'], ['dupSlide', 'Ctrl+Shift+D'], ['delSlide'], '-', ['slideUp', 'Ctrl+Shift+ArrowLeft'], ['slideDown', 'Ctrl+Shift+ArrowRight'], '-',
@@ -971,7 +1028,8 @@ function makeBtn(act, html, title) {
 // Formatting sits at the top of the tool rail like in Markdown and Data Studio; inserting follows below.
 const RAIL = [['bold', '<b class="g" style="font-weight:800">B</b>'], ['italic', '<i class="g serif" style="font-size:17px">I</i>'], ['underline', '<u class="g">U</u>'], '-',
   ['txLeft', ICONS.txLeft], ['txCenter', ICONS.txCenter], ['txRight', ICONS.txRight], '-',
-  ['title', '<b class="g" style="font-size:17px">T</b>'], ['heading', '<b class="g">H</b>'], ['body', '<span class="g" style="font-size:13px">Aa</span>'], '-',
+  ['title', '<b class="g" style="font-size:17px">T</b>'], ['heading', '<b class="g">H</b>'], ['body', '<span class="g" style="font-size:13px">Aa</span>'],
+  ['formula', '<span class="g serif" style="font-size:18px">&Sigma;</span>'], '-',
   ...SHAPES.map(s => [s, ICONS[s]]), '-', ['image', ICONS.image], ['table', ICONS.table]];
 function buildToolbars() {
   const fill = (id, list) => { const box = $(id); box.innerHTML = ''; list.forEach(([a, i]) => box.append(makeBtn(a, i))); };
@@ -1305,6 +1363,12 @@ window.__sl = {get doc() { return doc; }, get sel() { return sel; }, get cur() {
     active = 0;
   }
   booted = true;
+  // MathJax loads in the background (latex.js); until then formulas show their source, then everything is redrawn.
+  Latex.onReady = () => {
+    if (!doc) return;
+    if (editing) renderThumbs(); else renderAll();
+    if (presenting) pslide.replaceChildren(slideNode(doc.slides[pi], design(), true));
+  };
   applySettings();
   loadActive();
   // Results of tasks sent to Agent Studio: a .slides file opens here, other files with the program the system uses.
