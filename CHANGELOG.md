@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+- New: **the layouts are now really built differently**, not just other corners: **Modern** has one bar for menu and
+  options and the tools as a dock below the work area; **CLI** puts the menu as a status line at the bottom (like tmux)
+  and starts the options bar with a prompt; **Focus** has one slim bar and the tool rail waits at the left edge until you
+  point at it; **Mirrored** has the options bar below the work area; **Proton** shows the menus as a list in a sidebar on
+  the left, with the big action button on top. **Custom** combines all of it (menu bar top / bottom / sidebar / pill, one
+  or two bars, options bar top / bottom, tool rail left / right / bottom / floating, corners „Pill“). The previews in the
+  layout picker show the new structure.
+- New: **Knowunity** theme and layout, in the style of the Knowunity app: dark night blue with its lilac accent (dark
+  letters on lilac), pill buttons standing on a ledge, the menus as a floating pill tab bar at the bottom, the work area
+  and panels as big rounded cards, heavy headings. The app logo follows the theme.
+
 ## 0.13.0 — 2026-12-08
 - New: **LaTeX formulas**. In any text box or table cell, `$…$` sets a formula inside the line and `$$…$$` (or `\[…\]`) on a line of its own; `\$` is a plain dollar sign, and "5$ and 10$" stays text. Insert → Formula (Ctrl+Shift+M, Σ in the tool rail) adds a centered formula box. Double-click shows the LaTeX source to edit; the formula takes the text's color, size and alignment. Rendered offline with MathJax (bundled), also in present mode, the presenter view, PDF and the HTML slideshow.
 - PowerPoint export: a text box made only of formulas becomes a sharp picture in the same spot; formulas inside other text stay as their LaTeX source.
